@@ -256,6 +256,10 @@ body.sem-filtros .side{display:none}
 .bd-arq small{display:block;font-size:11.5px;color:var(--muted)}
 .bd a.bd-link{color:var(--accent);font-weight:600}
 .bd-arq{font:inherit;text-align:left;cursor:pointer;width:100%}
+.bd-arq:disabled{opacity:.55;cursor:progress}
+.bd-opc{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.bd-opc select{padding:6px 8px;border:1px solid var(--rule);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit;font-weight:500;margin-right:10px}
+.bd .bd-msg{font-size:13px;font-weight:600;color:var(--ink-2)}
 .pg{display:flex;flex-direction:column;gap:16px;max-width:1040px}
 .pg-caixa{display:flex;gap:8px}
 .pg-caixa input{flex:1;min-width:0;padding:11px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--surface);
@@ -17412,13 +17416,10 @@ function panelPerg(host){
    e vira .xlsx (montado no navegador: OOXML + ZIP com deflate) ou CSV, com as mesmas linhas, as
    mesmas 14 colunas, na mesma ordem, e os mesmos valores da planilha original.
    No arquivo local (file://) o navegador não deixa ler esses arquivos: a aba indica o painel publicado. */
-const BD_LINK = 'https://claude.ai/artifact/2cRzfnZP96kyXQyKY6u5ZC';
-/* v211 (15/12/2026): cada ano baixa a planilha original direto do site do MJSP (gov.br), escolha do usuário.
-   Motivo: o claude.ai não libera download de dentro do artifact para quem não está conectado (v207), e o
-   OneDrive do MJSP pede login da Microsoft (v209). Em 15/12/2026, as de 2015 a 2025 no gov.br tinham o mesmo
-   tamanho, em bytes, das planilhas do kit; a de 2026 era mais antiga. A geração no navegador (bdGerar: filtro
-   por UF e CSV) saiu da tela a pedido do usuário; o código e os JSON ficaram sem uso. */
-const BD_GOV = 'https://www.gov.br/mj/pt-br/assuntos/sua-seguranca/seguranca-publica/estatistica/download/dnsp-base-de-dados/bancovde-{ano}.xlsx/@@download/file';
+const BD_LINK = 'https://dadosnacionais.github.io/';
+/* v215 (17/12/2026): com o painel no GitHub Pages (https://dadosnacionais.github.io/), a geração no navegador voltou
+   (escolha do usuário). Os 12 planilhas/bancovde-<ano>.json ficam no repositório, ao lado do index.html; o fetch é
+   do mesmo endereço, sem link externo e sem login. Saíram os links do gov.br (BD_GOV, v211). */
 const BD_ICONE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
   'stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/><path d="M4 15.5v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>';
 const BD_EST = {uf: '', fmt: 'xlsx', ocupado: false, msg: '', cache: null};
@@ -17913,21 +17914,35 @@ function panelBases(host){
   if(V.baseSub === 'bdFont'){ bdFontes(host); return; }
   if(V.baseSub === 'bdMeth'){ bdMetodologia(host); return; }  const ref = mesReferencia();
   /* v189: o subtítulo e os textos explicativos saíram a pedido do usuário.
-     v211: cada ano é um link direto para a planilha original no site do MJSP (BD_GOV). No artifact, o claude.ai
-     mostra o aviso "Abrir link externo" e o arquivo baixa numa aba nova, sem login. */
+     v215: cada ano gera a planilha no navegador (bdGerar), igual à original, com formato e UF opcionais. */
   const c = card('bases-nada', 'Planilhas do BancoVDE · ' + ANOS[0] + ' a ' + ANOS[ANOS.length - 1], '');
   const w = document.createElement('div');
   w.className = 'bd';
   w.innerHTML =
+    '<div class="bd-opc">' +
+      '<label for="bd-fmt">Formato</label><select id="bd-fmt"><option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV (separado por ponto e vírgula)</option></select>' +
+      '<label for="bd-uf">UF</label><select id="bd-uf"><option value="">Todas as UFs</option>' +
+        D.ufs.slice().sort((a, b) => a.localeCompare(b)).map(u =>
+          '<option value="' + esc(u) + '">' + esc(u + ' — ' + UF_NOME[u]) + '</option>').join('') + '</select>' +
+    '</div>' +
     '<div class="bd-grade">' + ANOS.map((a, y) => y).reverse().map(y =>
-      '<a class="bd-arq" href="' + esc(BD_GOV.replace('{ano}', ANOS[y])) + '" target="_blank" rel="noopener noreferrer" ' +
-      'title="Baixar a planilha BancoVDE ' + ANOS[y] + ' (Excel)">' +
-      '<span class="bd-ic">' + BD_ICONE + '</span><span><b>BancoVDE ' + ANOS[y] + '</b><small>Excel · ' +
-      (ref && ref.y === y ? 'preliminar' : 'ano completo') + '</small></span></a>').join('') + '</div>' +
-    '<p class="bd-nota">As planilhas são baixadas do site do MJSP (gov.br). ' +
-    'Os dados do ano corrente são preliminares e podem ser revistos pelas UFs.</p>';
+      '<button type="button" class="bd-arq" data-y="' + y + '" title="Baixar a planilha BancoVDE ' + ANOS[y] + '">' +
+      '<span class="bd-ic">' + BD_ICONE + '</span><span><b>BancoVDE ' + ANOS[y] + '</b><small>' +
+      (ref && ref.y === y ? 'até ' + MESES_L[ref.mes] + ' · preliminar' : 'ano completo') + '</small></span></button>').join('') + '</div>' +
+    '<p class="bd-msg" id="bd-msg" role="status" aria-live="polite">' + esc(BD_EST.msg || 'Escolha o formato e a UF e clique no ano.') + '</p>' +
+    '<p class="bd-nota">Os dados do ano corrente são preliminares e podem ser revistos pelas UFs. ' +
+    'Base atualizada em ' + esc(relExtracao()) + '.</p>';
   c._body.appendChild(w);
   host.appendChild(c);
+  const fmt = w.querySelector('#bd-fmt'), uf = w.querySelector('#bd-uf');
+  fmt.value = BD_EST.fmt; uf.value = BD_EST.uf;
+  fmt.addEventListener('change', () => { BD_EST.fmt = fmt.value; });
+  uf.addEventListener('change', () => { BD_EST.uf = uf.value; });
+  w.querySelector('.bd-grade').addEventListener('click', e => {
+    const b = e.target.closest('button[data-y]');
+    if(b) bdGerar(+b.dataset.y);
+  });
+  if(BD_EST.ocupado) w.querySelectorAll('.bd-arq').forEach(b => { b.disabled = true; });
   /* v205: fontes e metodologia passaram para sub-abas próprias */
 }
 
